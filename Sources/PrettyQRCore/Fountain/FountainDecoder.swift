@@ -245,6 +245,9 @@ public final class FountainDecoder {
             // Add it to the queue
             enqueue(p)
         } else {
+            // Bound memory against endless streams of unreducible mixed parts.
+            // Simulated real decodes peak near 2 × seqLen pending; dropping only slows decoding.
+            guard mixedParts.count < 4 * expectedFragmentIndexes.count else { return }
             // Reduce all the mixed parts by this one
             reduceMixed(by: p)
             // Record this new mixed part
@@ -252,7 +255,19 @@ public final class FountainDecoder {
         }
     }
 
+    /// Largest fragment count accepted (~200 KB at 200-byte fragments). Bounds every
+    /// allocation and shuffle sized by the untrusted `seqLen`.
+    static let maxSeqLen = 1024
+
     private func validatePart(_ part: FountainEncoder.Part) -> Bool {
+        // The header is untrusted. It must describe the partition FountainEncoder makes,
+        // seqLen == ceil(messageLen / fragmentLen), so padding is in 0 ..< fragmentLen.
+        let fragmentLen = part.data.count
+        guard part.seqNum >= 1, fragmentLen > 0, part.messageLen > 0,
+              part.seqLen <= Self.maxSeqLen,
+              part.seqLen == (part.messageLen - 1) / fragmentLen + 1
+        else { return false }
+
         // If this is the first part we've seen
         if expectedFragmentIndexes == nil {
             // Record the things that all the other parts we see will have to match to be valid.
@@ -277,9 +292,6 @@ public final class FountainDecoder {
 
     // Join all the fragments of a message together, throwing away any padding
     static func joinFragments(_ fragments: [Data], messageLen: Int) -> Data {
-        var message = Data(fragments.joined())
-        let padding = message.count - messageLen
-        message.removeLast(padding)
-        return message
+        Data(fragments.joined()).prefix(messageLen)
     }
 }

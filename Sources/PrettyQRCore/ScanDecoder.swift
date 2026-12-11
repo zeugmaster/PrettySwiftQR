@@ -106,8 +106,9 @@ public final class ScanDecoder {
     public private(set) var progress: ScanProgress?
     public private(set) var lastAcceptedAt: ContinuousClock.Instant?
     private var urDecoder = URDecoder()
-    /// Lower-cased part strings accepted so far; identifies camera re-deliveries exactly.
-    private var acceptedParts = Set<String>()
+    /// Hashes of the lower-cased part strings accepted so far; identifies camera re-deliveries.
+    /// Hashes, not strings, so an endless stream of distinct parts grows memory by bytes, not kilobytes.
+    private var acceptedParts = Set<Int>()
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
@@ -165,7 +166,7 @@ public final class ScanDecoder {
 
         case .accepted:
             lastAcceptedAt = now
-            let isNew = acceptedParts.insert(code.lowercased()).inserted
+            let isNew = acceptedParts.insert(code.lowercased().hashValue).inserted
             let progress = ScanProgress(decoder: urDecoder, uniqueParts: acceptedParts.count)
             self.progress = progress
             phase = .collecting(urType: urDecoder.expectedType ?? "")
@@ -173,7 +174,7 @@ public final class ScanDecoder {
 
         case .completed:
             lastAcceptedAt = now
-            acceptedParts.insert(code.lowercased())
+            acceptedParts.insert(code.lowercased().hashValue)
             if urDecoder.expectedFragmentCount != nil {
                 progress = ScanProgress(decoder: urDecoder, uniqueParts: acceptedParts.count)
             }

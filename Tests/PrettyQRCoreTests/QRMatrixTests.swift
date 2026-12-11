@@ -59,4 +59,16 @@ import Foundation
         #expect(m.darkModuleCount == 2)
         #expect(m.asciiArt() == "#.\n.#")
     }
+
+    // Character.isNumber is true for these, but numeric mode only encodes ASCII digits.
+    @Test(arguments: ["½", "²", "١٢٣", "12½", "4²", "1\u{0301}", "\u{212A}", "lnbc½"])
+    func nonASCIIDigitsUseByteMode(_ text: String) throws {
+        #expect(QRSegment.makeSegments(Array(text)).map(\.mode) == [.byte])
+        _ = try QRMatrixEncoder.encode(text: text)
+    }
+
+    @Test func asciiTextKeepsCompactModes() {
+        #expect(QRSegment.makeSegments(Array("0123456789")).map(\.mode) == [.numeric])
+        #expect(QRSegment.makeSegments(Array("UR:BYTES/1-2")).map(\.mode) == [.alphanumeric])
+    }
 }
