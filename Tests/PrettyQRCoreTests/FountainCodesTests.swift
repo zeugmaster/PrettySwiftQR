@@ -290,4 +290,48 @@ struct FountainCodesTests {
         let cbor2 = part2.cbor
         #expect(cbor == cbor2)
     }
+    @Test func decoderRejectsInconsistentHeaders() {
+        let data = Data(repeating: 7, count: 10)
+        func accepts(seqNum: UInt32 = 1, seqLen: Int, messageLen: Int, data: Data = data) -> Bool {
+            FountainDecoder().receivePart(.init(seqNum: seqNum, seqLen: seqLen, messageLen: messageLen, checksum: 0, data: data))
+        }
+        #expect(accepts(seqLen: 3, messageLen: 25))
+        #expect(!accepts(seqLen: 1, messageLen: 25)) // more message than data: negative padding
+        #expect(!accepts(seqLen: 3, messageLen: 20)) // a whole fragment of padding
+        #expect(!accepts(seqLen: 1, messageLen: 0))
+        #expect(!accepts(seqLen: 1, messageLen: 1, data: Data()))
+        #expect(!accepts(seqNum: 0, seqLen: 3, messageLen: 25))
+        #expect(!accepts(seqLen: .max, messageLen: .max))
+        #expect(!accepts(seqLen: 100_000_000, messageLen: 1_000_000_000)) // consistent but huge
+        #expect(accepts(seqLen: FountainDecoder.maxSeqLen, messageLen: FountainDecoder.maxSeqLen * 10))
+        #expect(!accepts(seqLen: FountainDecoder.maxSeqLen + 1, messageLen: FountainDecoder.maxSeqLen * 10 + 1))
+
+        // Later parts must keep the first part's fragment length, or XOR would run out of bounds.
+        let decoder = FountainDecoder()
+        #expect(decoder.receivePart(.init(seqNum: 1, seqLen: 3, messageLen: 25, checksum: 0, data: data)))
+        #expect(!decoder.receivePart(.init(seqNum: 4, seqLen: 3, messageLen: 25, checksum: 0, data: Data(repeating: 7, count: 9))))
+    }
+    @Test func mixedPartFloodIsBounded() {
+        // High-degree parts with garbage data almost never reduce; the decoder must not hoard them.
+        let seqLen = 50
+        let chooser = FragmentChooser(seqLen: seqLen, checksum: 0)
+        let decoder = FountainDecoder()
+        var fed = 0
+        for seqNum in UInt32(seqLen + 1)... where chooser.chooseFragments(at: seqNum).count >= seqLen / 2 {
+            let part = FountainEncoder.Part(seqNum: seqNum, seqLen: seqLen, messageLen: seqLen * 10, checksum: 0, data: Data(repeating: UInt8(truncatingIfNeeded: seqNum), count: 10))
+            #expect(decoder.receivePart(part))
+            fed += 1
+            if fed == 1000 { break }
+        }
+        #expect(decoder.result == nil)
+        #expect(decoder.pendingMixedPartsCount == 4 * seqLen)
+    }
+    @Test func rngNeverReturnsOne() {
+        // This state's first output is UInt64.max, which rounded to 1.0 and indexed one past the end.
+        let state: [UInt64] = [0, 0x4fc71c71c71c71c7, 0, 0]
+        #expect(Xoshiro256(state: state).next() == .max)
+        #expect(Xoshiro256(state: state).nextDouble() < 1)
+        #expect(Xoshiro256(state: state).nextInt(in: 0 ..< 10) == 9)
+        #expect(RandomSampler([1, 2, 4, 8]).next(Xoshiro256(state: state).nextDouble) < 4)
+    }
 }

@@ -89,7 +89,8 @@ final class Xoshiro256 : RandomNumberGenerator {
     }
 
     func nextDouble() -> Double {
-        Double(next()) / (Double(UInt64.max) + 1)
+        // Clamp: the top 1024 outputs round to 2^64, giving 1.0 and an index one past the end.
+        min(Double(next()) / (Double(UInt64.max) + 1), 1.0.nextDown)
     }
 
     func nextInt(in range: Range<Int>) -> Int {

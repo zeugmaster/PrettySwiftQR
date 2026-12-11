@@ -55,4 +55,16 @@ struct URTests {
             Issue.record(error)
         }
     }
+    // Each of these trapped or exhausted memory in FountainDecoder before header validation.
+    @Test(arguments: [
+        "UR:BYTES/1-1/LPADADCSIEAEGEAEAEAEAEAEAEAEAEAEAEFHCSGWHK",
+        "UR:BYTES/1-1125899906842624/LPADCWAEAAAEAEAEAEAEAEBKAEGEAEAEAEAEAEAEAEAEAEAEWKPACNWF",
+    ])
+    func hostileMultipartHeadersAreRejected(_ string: String) throws {
+        let body = try #require(string.split(separator: "/").last).lowercased()
+        let part = try FountainEncoder.Part(cbor: Bytewords.decode(body, style: .minimal))
+        #expect(!FountainDecoder().receivePart(part))
+        #expect(URDecoder().receive(string) == .rejected)
+        #expect(ScanDecoder().receive(string) == .rejected(.malformed))
+    }
 }
