@@ -191,13 +191,15 @@ public struct QRSegment: Hashable, Sendable {
     /// A string is encodable iff each character is in the following set: 0 to 9, A to Z
     /// (uppercase only), space, dollar, percent, asterisk, plus, hyphen, period, slash, colon.
     public static func isAlphanumeric(_ text: [Character]) -> Bool {
-        text.allSatisfy { alphanumericCharset.contains($0) }
+        // isASCII: Character == is canonical equivalence, so the Kelvin sign would match "K".
+        text.allSatisfy { $0.isASCII && alphanumericCharset.contains($0) }
     }
     
     // Tests whether the given string can be encoded as a segment in numeric mode.
     // A string is encodable iff each character is in the range 0 to 9.
     public static func isNumeric(_ text: [Character]) -> Bool {
-        text.allSatisfy { $0.isNumber }
+        // isNumber alone is true for "½", "²", "١", which makeNumeric cannot encode.
+        text.allSatisfy { $0.isASCII && $0.isNumber }
     }
     
     /*---- QrSegmentMode functionality ----*/
